@@ -23,6 +23,7 @@
   .good { color:#4ade80; } .bad { color:#ff8a8a; }
   pre { white-space:pre-wrap; background:#0b0e14; border:1px solid #263041; border-radius:10px; padding:14px; font-size:14px; line-height:1.6; }
   h2 { font-size:18px; margin:0 0 8px; }
+  .style-tag { display:inline-block; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:#7b8aa0; margin-right:6px; }
 </style>
 </head>
 <body>
@@ -35,9 +36,24 @@
   <div id="out"></div>
 </main>
 <script>
-const VAGUE = ["amazing","incredible","awesome","great","best","things","stuff","very","really","just","some","many","interesting","cool"];
-const STAKES = ["wrong","never","stop","danger","dead","kill","lose","lost","fail","mistake","warning","secret","nobody","everyone","illegal","banned","delete","deletes","break","broken","last","only","first","impossible","can't","cannot","don't"];
-const CURIOSITY = ["why","how","what if","nobody","secret","hidden","truth","actually","real reason","until","before","after","then","but","except","one rule"];
+const VAGUE = [
+  "amazing","incredible","awesome","great","best","things","stuff","very","really",
+  "just","some","many","interesting","cool","nice","good","bad","huge","crazy",
+  "literally","basically","actually","pretty","quite","kind of","sort of","a lot"
+];
+const STAKES = [
+  "wrong","never","stop","danger","dead","kill","lose","lost","fail","mistake",
+  "warning","secret","nobody","everyone","illegal","banned","delete","deletes",
+  "break","broken","last","only","first","impossible","can't","cannot","don't",
+  "ruin","destroy","cost","waste","regret"
+];
+// Words/phrases that open a loop: unanswered question, withheld info, contrast, time pressure
+const OPEN_LOOP = [
+  "why","how","what if","nobody","secret","hidden","truth","actually","real reason",
+  "until","before","after","then","but","except","one rule","the one","the reason",
+  "what happens","wait until","you won't believe","most people","the catch",
+  "here's why","this is why","the truth about"
+];
 
 function analyze(text) {
   const t = text.trim();
@@ -47,48 +63,97 @@ function analyze(text) {
   let score = 0;
 
   // Length: Shorts titles read best at 4-9 words
-  if (words.length >= 4 && words.length <= 9) { score += 20; notes.push(["good","Length is in the 4–9 word sweet spot."]); }
-  else if (words.length < 4) { score += 6; notes.push(["bad","Too short — no room for stakes or specificity."]); }
-  else { score += 10; notes.push(["bad","Long title — the payoff may get cut off on mobile."]); }
+  if (words.length >= 4 && words.length <= 9) {
+    score += 20;
+    notes.push(["good", "Length is in the 4–9 word sweet spot."]);
+  } else if (words.length < 4) {
+    score += 6;
+    notes.push(["bad", "Too short — no room for stakes or specificity."]);
+  } else {
+    score += 10;
+    notes.push(["bad", "Long title — the payoff may get cut off on mobile."]);
+  }
 
   // Specificity: numbers
-  if (/\d/.test(t)) { score += 18; notes.push(["good","Has a number — specific promises retain better."]); }
-  else notes.push(["bad","No number or concrete detail. Specific beats general."]);
+  if (/\d/.test(t)) {
+    score += 18;
+    notes.push(["good", "Has a number — specific promises retain better."]);
+  } else {
+    notes.push(["bad", "No number or concrete detail. Specific beats general."]);
+  }
 
   // Second person
-  if (/\byou(r|'re|'ll)?\b/i.test(t)) { score += 16; notes.push(["good","Speaks to the viewer directly (you/your)."]); }
-  else notes.push(["bad","No 'you' — the viewer is not in the story yet."]);
+  if (/\byou(r|'re|'ll)?\b/i.test(t)) {
+    score += 16;
+    notes.push(["good", "Speaks to the viewer directly (you/your)."]);
+  } else {
+    notes.push(["bad", "No 'you' — the viewer is not in the story yet."]);
+  }
 
   // Stakes
   const stakes = STAKES.filter(w => lower.includes(w));
-  if (stakes.length) { score += Math.min(20, 10 + stakes.length * 5); notes.push(["good","Stakes present: " + stakes.join(", ") + "."]); }
-  else notes.push(["bad","No stakes. What does the viewer lose by swiping?"]);
+  if (stakes.length) {
+    score += Math.min(20, 10 + stakes.length * 5);
+    notes.push(["good", "Stakes present: " + stakes.join(", ") + "."]);
+  } else {
+    notes.push(["bad", "No stakes. What does the viewer lose by swiping?"]);
+  }
 
-  // Curiosity gap
-  const cur = CURIOSITY.filter(w => lower.includes(w));
-  if (cur.length) { score += Math.min(16, 8 + cur.length * 4); notes.push(["good","Curiosity gap: " + cur.join(", ") + "."]); }
-  else notes.push(["bad","No open loop. Give a reason to stay for the answer."]);
+  // Curiosity gap / open loop (improved)
+  const loops = OPEN_LOOP.filter(w => lower.includes(w));
+  const hasQuestion = t.includes("?");
+  const hasContrast = /\b(but|except|until|before|after|then)\b/i.test(t);
+  const hasWithhold = /\b(secret|hidden|truth|reason|catch|one rule|the one)\b/i.test(t);
+  const openLoopScore = loops.length + (hasQuestion ? 1 : 0) + (hasContrast ? 1 : 0) + (hasWithhold ? 1 : 0);
 
-  // Vague words penalty
-  const vague = VAGUE.filter(w => new RegExp("\\b" + w + "\\b").test(lower));
-  if (vague.length) { score -= vague.length * 6; notes.push(["bad","Vague words weaken it: " + vague.join(", ") + "."]); }
+  if (openLoopScore >= 1) {
+    const pts = Math.min(18, 8 + openLoopScore * 3);
+    score += pts;
+    const signals = [];
+    if (loops.length) signals.push(loops.slice(0, 4).join(", "));
+    if (hasQuestion) signals.push("question");
+    if (hasContrast) signals.push("contrast");
+    if (hasWithhold) signals.push("withheld payoff");
+    notes.push(["good", "Open loop / curiosity gap: " + signals.join("; ") + "."]);
+  } else {
+    notes.push(["bad", "No open loop. Tease a reason, contrast, or unanswered question so they stay."]);
+  }
 
-  // Question bonus
-  if (t.includes("?")) { score += 6; notes.push(["good","Question format invites a mental answer."]); }
+  // Vague words penalty (stronger list + higher cost)
+  const vague = VAGUE.filter(w => {
+    if (w.includes(" ")) return lower.includes(w);
+    return new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(lower);
+  });
+  if (vague.length) {
+    const penalty = Math.min(24, vague.length * 7);
+    score -= penalty;
+    notes.push(["bad", "Vague words dilute the hook (−" + penalty + "): " + vague.join(", ") + "."]);
+  }
+
+  // Question bonus (small, since open-loop already counts questions)
+  if (hasQuestion && openLoopScore === 1) {
+    score += 4;
+    notes.push(["good", "Question format invites a mental answer."]);
+  }
 
   score = Math.max(0, Math.min(100, score));
-  const verdict = score >= 80 ? "Strong — ship it." : score >= 60 ? "Decent — one fix from strong." : score >= 40 ? "Weak — rework the promise." : "Swipe bait in reverse. Rewrite.";
+  const verdict =
+    score >= 80 ? "Strong — ship it." :
+    score >= 60 ? "Decent — one fix from strong." :
+    score >= 40 ? "Weak — rework the promise." :
+    "Swipe bait in reverse. Rewrite.";
   return { score, verdict, notes };
 }
 
 function variants(text) {
   const core = text.trim().replace(/[?.!]+$/, "");
+  const lowerCore = core.charAt(0).toLowerCase() + core.slice(1);
   return [
-    "3 Signs " + core.charAt(0).toLowerCase() + core.slice(1),
-    "Nobody Tells You This About " + core,
-    "Stop Doing This: " + core,
-    "What If " + core + "?",
-    core + " (The Last One Changes Everything)"
+    { style: "number", text: "3 Signs " + lowerCore },
+    { style: "warning", text: "Stop Doing This: " + core },
+    { style: "question", text: "What If " + lowerCore + "?" },
+    { style: "story", text: "I Tried " + core + " for 30 Days" },
+    { style: "contradiction", text: "Everyone Says " + core + " — They're Wrong" }
   ];
 }
 
@@ -106,10 +171,15 @@ const copyBtn = document.getElementById("copyPrompt");
 
 document.getElementById("analyze").addEventListener("click", () => {
   const text = input.value;
-  if (!text.trim()) { out.innerHTML = '<div class="card">Paste a title or first line first.</div>'; return; }
+  if (!text.trim()) {
+    out.innerHTML = '<div class="card">Paste a title or first line first.</div>';
+    return;
+  }
   const r = analyze(text);
   const notes = r.notes.map(n => '<li class="' + n[0] + '">' + n[1] + "</li>").join("");
-  const vars = variants(text).map(v => "<li>" + v + "</li>").join("");
+  const vars = variants(text).map(v =>
+    "<li><span class=\"style-tag\">" + v.style + "</span>" + v.text + "</li>"
+  ).join("");
   out.innerHTML =
     '<div class="card"><span class="score">' + r.score + '</span><span class="verdict">/ 100 — ' + r.verdict + "</span>" +
     '<div class="bar"><div style="width:' + r.score + '%"></div></div><ul>' + notes + "</ul></div>" +
