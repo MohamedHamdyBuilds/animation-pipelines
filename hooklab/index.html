@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HookLab — Shorts hook scorer</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:#0b0e14; color:#e6e9f0; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  p.sub { color:#9aa4b2; margin: 0 0 24px; }
+  textarea { width:100%; min-height:84px; padding:14px; border-radius:12px; border:1px solid #263041; background:#121826; color:#e6e9f0; font-size:17px; resize:vertical; }
+  button { margin-top:12px; padding:12px 22px; border:0; border-radius:10px; background:#4f7cff; color:#fff; font-size:16px; font-weight:600; cursor:pointer; }
+  button.secondary { background:#1c2536; color:#cdd6e4; margin-left:8px; }
+  .card { margin-top:20px; padding:18px; border:1px solid #263041; border-radius:14px; background:#101623; }
+  .score { font-size:44px; font-weight:800; }
+  .verdict { color:#9aa4b2; margin-left:10px; font-size:16px; }
+  .bar { height:10px; border-radius:6px; background:#1c2536; overflow:hidden; margin:12px 0 4px; }
+  .bar > div { height:100%; background:linear-gradient(90deg,#ff5c5c,#ffb84f,#4ade80); transition:width .4s; }
+  ul { margin:8px 0; padding-left:20px; line-height:1.7; }
+  .good { color:#4ade80; } .bad { color:#ff8a8a; }
+  pre { white-space:pre-wrap; background:#0b0e14; border:1px solid #263041; border-radius:10px; padding:14px; font-size:14px; line-height:1.6; }
+  h2 { font-size:18px; margin:0 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>HookLab</h1>
+  <p class="sub">Paste a Shorts title or first line. Get a hook score, fixes, and stronger variants.</p>
+  <textarea id="input" placeholder="e.g. 3 Signs You're Breathing Wrong Right Now"></textarea>
+  <button id="analyze">Analyze hook</button>
+  <button id="copyPrompt" class="secondary" hidden>Copy AI research prompt</button>
+  <div id="out"></div>
+</main>
+<script>
+const VAGUE = ["amazing","incredible","awesome","great","best","things","stuff","very","really","just","some","many","interesting","cool"];
+const STAKES = ["wrong","never","stop","danger","dead","kill","lose","lost","fail","mistake","warning","secret","nobody","everyone","illegal","banned","delete","deletes","break","broken","last","only","first","impossible","can't","cannot","don't"];
+const CURIOSITY = ["why","how","what if","nobody","secret","hidden","truth","actually","real reason","until","before","after","then","but","except","one rule"];
+
+function analyze(text) {
+  const t = text.trim();
+  const lower = t.toLowerCase();
+  const words = t.split(/\s+/).filter(Boolean);
+  const notes = [];
+  let score = 0;
+
+  // Length: Shorts titles read best at 4-9 words
+  if (words.length >= 4 && words.length <= 9) { score += 20; notes.push(["good","Length is in the 4–9 word sweet spot."]); }
+  else if (words.length < 4) { score += 6; notes.push(["bad","Too short — no room for stakes or specificity."]); }
+  else { score += 10; notes.push(["bad","Long title — the payoff may get cut off on mobile."]); }
+
+  // Specificity: numbers
+  if (/\d/.test(t)) { score += 18; notes.push(["good","Has a number — specific promises retain better."]); }
+  else notes.push(["bad","No number or concrete detail. Specific beats general."]);
+
+  // Second person
+  if (/\byou(r|'re|'ll)?\b/i.test(t)) { score += 16; notes.push(["good","Speaks to the viewer directly (you/your)."]); }
+  else notes.push(["bad","No 'you' — the viewer is not in the story yet."]);
+
+  // Stakes
+  const stakes = STAKES.filter(w => lower.includes(w));
+  if (stakes.length) { score += Math.min(20, 10 + stakes.length * 5); notes.push(["good","Stakes present: " + stakes.join(", ") + "."]); }
+  else notes.push(["bad","No stakes. What does the viewer lose by swiping?"]);
+
+  // Curiosity gap
+  const cur = CURIOSITY.filter(w => lower.includes(w));
+  if (cur.length) { score += Math.min(16, 8 + cur.length * 4); notes.push(["good","Curiosity gap: " + cur.join(", ") + "."]); }
+  else notes.push(["bad","No open loop. Give a reason to stay for the answer."]);
+
+  // Vague words penalty
+  const vague = VAGUE.filter(w => new RegExp("\\b" + w + "\\b").test(lower));
+  if (vague.length) { score -= vague.length * 6; notes.push(["bad","Vague words weaken it: " + vague.join(", ") + "."]); }
+
+  // Question bonus
+  if (t.includes("?")) { score += 6; notes.push(["good","Question format invites a mental answer."]); }
+
+  score = Math.max(0, Math.min(100, score));
+  const verdict = score >= 80 ? "Strong — ship it." : score >= 60 ? "Decent — one fix from strong." : score >= 40 ? "Weak — rework the promise." : "Swipe bait in reverse. Rewrite.";
+  return { score, verdict, notes };
+}
+
+function variants(text) {
+  const core = text.trim().replace(/[?.!]+$/, "");
+  return [
+    "3 Signs " + core.charAt(0).toLowerCase() + core.slice(1),
+    "Nobody Tells You This About " + core,
+    "Stop Doing This: " + core,
+    "What If " + core + "?",
+    core + " (The Last One Changes Everything)"
+  ];
+}
+
+function researchPrompt(text) {
+  return "Research viral YouTube Shorts in this niche and improve my hook.\n" +
+    "Current title/first line: \"" + text.trim() + "\"\n" +
+    "Give me: 1) 10 stronger variants (number, warning, question, story, contradiction styles), " +
+    "2) the first line that makes a promise, 3) how seconds 5-10 start paying it off, " +
+    "4) thumbnail text (max 3 words). Original angles only, no copying existing videos.";
+}
+
+const input = document.getElementById("input");
+const out = document.getElementById("out");
+const copyBtn = document.getElementById("copyPrompt");
+
+document.getElementById("analyze").addEventListener("click", () => {
+  const text = input.value;
+  if (!text.trim()) { out.innerHTML = '<div class="card">Paste a title or first line first.</div>'; return; }
+  const r = analyze(text);
+  const notes = r.notes.map(n => '<li class="' + n[0] + '">' + n[1] + "</li>").join("");
+  const vars = variants(text).map(v => "<li>" + v + "</li>").join("");
+  out.innerHTML =
+    '<div class="card"><span class="score">' + r.score + '</span><span class="verdict">/ 100 — ' + r.verdict + "</span>" +
+    '<div class="bar"><div style="width:' + r.score + '%"></div></div><ul>' + notes + "</ul></div>" +
+    '<div class="card"><h2>Stronger variants</h2><ul>' + vars + "</ul></div>" +
+    '<div class="card"><h2>AI research prompt</h2><pre id="prompt">' + researchPrompt(text) + "</pre></div>";
+  copyBtn.hidden = false;
+});
+
+copyBtn.addEventListener("click", async () => {
+  await navigator.clipboard.writeText(researchPrompt(input.value));
+  copyBtn.textContent = "Copied";
+  setTimeout(() => copyBtn.textContent = "Copy AI research prompt", 1500);
+});
+</script>
+</body>
+</html>
